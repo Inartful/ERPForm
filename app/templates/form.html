@@ -1,0 +1,178 @@
+<!-- templates/form.html -->
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Заявка на доработку</title>
+
+    <!-- Editor -->
+    <script src="{{ url_for('static', filename='js/lib/editor.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/lib/header.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/lib/paragraph.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/lib/nested-list.js') }}"></script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class'
+        }
+    </script>
+    <script src="https://www.google.com/recaptcha/api.js?render={{ site_key }}"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/inputmask@5.0.8/dist/inputmask.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/form.css') }}">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='assets/favicon.ico') }}">
+    <script defer src="{{ url_for('static', filename='js/form.js') }}"></script>
+</head>
+
+<body class="bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100 p-4">
+    {% set flashes = get_flashed_messages(with_categories=true) %}
+    <div x-data="{
+        files: [],
+        showError: {{ 'true' if flashes else 'false' }},
+        errorMessage: `{{ flashes[0][1] | safe if flashes else '' }}`,
+        toastType: '{{ flashes[0][0] if flashes else '' }}'
+    }" x-init="
+        if (showError) {
+            $nextTick(() => setTimeout(() => showError = false, 20000));
+        }
+        $watch('showError', val => {
+            if (val) $nextTick(() => setTimeout(() => showError = false, 20000));
+        });
+        window.addEventListener('toast', e => {
+            errorMessage = e.detail.message;
+            toastType = e.detail.type;
+            showError = true;
+        });
+    " class="max-w-3xl mx-auto bg-white dark:bg-gray-800 p-6 rounded-xl shadow-md">
+        <!-- Универсальный toast -->
+        <div x-show="showError" x-transition :class="{
+        'bg-green-100 border-green-300 text-green-800': toastType === 'success',
+        'bg-red-100 border-red-300 text-red-800': toastType === 'error'
+    }" class="fixed top-5 right-5 max-w-lg w-full border px-4 py-2 rounded shadow-lg z-50 overflow-hidden">
+            <button @click="showError = false"
+                class="absolute top-2 right-2 text-xl leading-none text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white">&times;</button>
+            <span x-html="errorMessage" class="block whitespace-normal break-words"></span>
+            <div id="download-links" class="mt-4"></div>
+        </div>
+
+
+        <!-- Логотип -->
+        <div class="flex justify-center mb-6">
+            <img src="{{ url_for('static', filename='assets/logo2.png') }}" alt="Логотип компании" class="h-20 w-auto">
+        </div>
+
+        <h1 class="text-2xl font-bold text-center mb-2">Помощник составления ТЗ</h1>
+        <p class="text-center text-gray-600 dark:text-gray-300 mb-6">Создайте ТЗ, сохраните в Word или отправьте нам на
+            оценку</p>
+
+        <form action="{{ url_for('main.submit') }}" method="POST" enctype="multipart/form-data" class="space-y-4"
+            data-site-key="{{ site_key }}">
+
+            <!-- Основные поля -->
+            <input type="text" name="nickname" class="hidden" autocomplete="off" tabindex="-1">
+            <input type="text" name="company" placeholder="Название компании" required
+                class="w-full p-2 border rounded dark:bg-gray-700" maxlength="100">
+            <input type="text" name="contact" placeholder="Контактное лицо" required
+                class="w-full p-2 border rounded dark:bg-gray-700" maxlength="100">
+            <input type="tel" name="phone" placeholder="Телефон" required
+                class="w-full p-2 border rounded dark:bg-gray-700">
+            <input type="email" name="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" placeholder="Email" required
+                class="w-full p-2 border rounded dark:bg-gray-700">
+            <input type="text" name="config" placeholder="Конфигурация 1С"
+                class="w-full p-2 border rounded dark:bg-gray-700" maxlength="100">
+            <textarea name="description" placeholder="Описание задачи" required
+                class="w-full p-2 border rounded dark:bg-gray-700" rows="3"></textarea>
+
+            <!-- Редактор и кнопки -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <div class="flex gap-2">
+                        <button type="button" id="enhance-ai" class="px-3 py-2 bg-blue-400 text-white rounded hover:bg-blue-500 text-sm flex items-center gap-1
+               disabled:opacity-50 disabled:cursor-not-allowed
+               dark:bg-blue-600 dark:hover:bg-blue-700">
+                            <span>Улучшить с помощью ИИ</span> ✨
+                        </button>
+                        <button type="button" id="reset-template" class="px-3 py-1.5 bg-gray-100 text-gray-800 rounded hover:bg-gray-200 text-sm
+               dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600">
+                            Сбросить шаблон ТЗ
+                        </button>
+                    </div>
+                </div>
+
+                <div id="editorjs" class="border rounded dark:bg-gray-700 bg-white p-2"></div>
+                <input type="hidden" name="technical_text" id="technical_text_hidden">
+            </div>
+
+            <!-- Блок загрузки файлов -->
+            <div
+                class="max-w-3xl mx-auto p-6 bg-white dark:bg-gray-700 border border-gray-200 dark:border-white rounded-lg space-y-4 text-gray-800 dark:text-gray-100">
+                <h2 class="text-center text-xl font-semibold">При необходимости прикрепите дополнительные файлы
+                    (скриншоты, документы)</h2>
+
+                <div x-init="
+                    $nextTick(() => {
+                        const input = $refs.fileInput;
+                        if (input?.files?.length) {
+                            files = [...input.files];
+                        }
+                    });
+                " class="space-y-2">
+                    <!-- Кастомная кнопка -->
+                    <button type="button" @click="$refs.fileInput.click()"
+                        class="bg-gray-100 border border-gray-300 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-4 py-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition">
+                        Выбрать файлы
+                    </button>
+
+                    <!-- Скрытый инпут -->
+                    <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.doc,.docx"
+                        x-ref="fileInput" class="hidden" @change="
+                            let selected = [...$event.target.files];
+                            let oversize = selected.filter(f => f.size > 10 * 1024 * 1024);
+                            if (selected.length > 5) {
+                                errorMessage = 'Можно загрузить не более 5 файлов';
+                                toastType = 'error';
+                                showError = true;
+                                $event.target.value = ''; files = [];
+                            } else if (oversize.length > 0) {
+                                errorMessage = 'Файлы не должны превышать 10 МБ: ' + oversize.map(f => f.name).join(', ');
+                                toastType = 'error';
+                                showError = true;
+                                $event.target.value = ''; files = [];
+                            } else {
+                                files = selected;
+                            }
+                        ">
+
+                    <!-- Вывод списка файлов -->
+                    <ul class="mt-2 text-sm text-gray-700 dark:text-gray-200 list-disc list-inside">
+                        <template x-for="file in files" :key="file.name">
+                            <li x-text="file.name + ' (' + (file.size / 1024 / 1024).toFixed(2) + ' MB)'"></li>
+                        </template>
+                    </ul>
+                </div>
+
+                <!-- Согласие -->
+                <label class="flex items-center text-sm text-gray-800 dark:text-gray-200">
+                    <input type="checkbox" name="agree" required class="mr-2">
+                    <span>Я согласен на обработку персональных данных</span>
+                </label>
+            </div>
+            <!-- Кнопки -->
+            <div class="flex justify-between items-center pt-4">
+                <button type="button" id="download-word-btn"
+                    class="bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700 transition">
+                    Скачать Word
+                </button>
+
+                <button type="submit" id="submit-btn"
+                    class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition">
+                    Отправить на оценку
+                </button>
+            </div>
+        </form>
+    </div>
+</body>
+
+</html>

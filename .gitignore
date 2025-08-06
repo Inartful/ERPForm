@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+uploads/
+docx/
+*.docx
+venv/
+logs/
+*.log
+.DS_Store
+*.json
+node_modules
